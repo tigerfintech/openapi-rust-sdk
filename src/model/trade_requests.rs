@@ -122,14 +122,12 @@ pub struct OrderTransactionsRequest {
     pub sec_type: Option<String>,
     /// ms 时间戳
     #[deprecated(
-        since = "0.7.0",
         note = "will be removed in a future version; use since_date/to_date instead"
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_date: Option<i64>,
     /// ms 时间戳
     #[deprecated(
-        since = "0.7.0",
         note = "will be removed in a future version; use since_date/to_date instead"
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
