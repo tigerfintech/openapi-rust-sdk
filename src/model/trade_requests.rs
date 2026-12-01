@@ -121,11 +121,25 @@ pub struct OrderTransactionsRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sec_type: Option<String>,
     /// ms 时间戳
+    #[deprecated(
+        since = "0.7.0",
+        note = "will be removed in a future version; use since_date/to_date instead"
+    )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_date: Option<i64>,
     /// ms 时间戳
+    #[deprecated(
+        since = "0.7.0",
+        note = "will be removed in a future version; use since_date/to_date instead"
+    )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<i64>,
+    /// yyyyMMdd
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since_date: Option<String>,
+    /// yyyyMMdd
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1019,6 +1033,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_order_transactions_request_field_names() {
         let req = OrderTransactionsRequest {
             account: Some("DU1".into()),
@@ -1027,6 +1042,8 @@ mod tests {
             sec_type: Some("STK".into()),
             start_date: Some(1000),
             end_date: Some(2000),
+            since_date: Some("20240101".into()),
+            to_date: Some("20240201".into()),
             limit: Some(10),
             expiry: Some("2024-01-19".into()),
             strike: Some(150.0),
@@ -1038,6 +1055,10 @@ mod tests {
         assert_eq!(j["order_id"], 123);
         assert_eq!(j["put_call"], "CALL");
         assert_eq!(j["strike"], 150.0);
+        assert_eq!(j["since_date"], "20240101");
+        assert_eq!(j["to_date"], "20240201");
+        assert_eq!(j["start_date"], 1000);
+        assert_eq!(j["end_date"], 2000);
     }
 
     #[test]
