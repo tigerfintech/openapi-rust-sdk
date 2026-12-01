@@ -132,10 +132,11 @@ pub struct OrderTransactionsRequest {
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<i64>,
-    /// yyyyMMdd
+    /// order_transactions accepts yyyyMMdd / yyyy-MM-dd / yyyy/MM/dd — a different
+    /// server contract from PositionTransfer* (yyyy-MM-dd only); do not unify.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since_date: Option<String>,
-    /// yyyyMMdd
+    /// same accepted formats as since_date
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
