@@ -108,7 +108,7 @@ async fn test_get_market_state_parses_typed() {
 #[tokio::test]
 async fn test_get_real_time_quote_parses_typed() {
     let server = mock_success_server(
-        r#"[{"symbol":"AAPL","latestPrice":150.0,"askPrice":150.1,"askSize":100,"volume":1000000,"amount":123456.78}]"#,
+        r#"[{"symbol":"AAPL","latestPrice":150.0,"askPrice":150.1,"askSize":100,"volume":1000000,"amount":123456.78,"overnightTrading":{"latestPrice":152.5,"volume":0,"tradingStatus":5}}]"#,
     )
     .await;
     let qc = QuoteClient::new(HttpClient::new(test_config(&server.uri())));
@@ -125,6 +125,11 @@ async fn test_get_real_time_quote_parses_typed() {
     assert_eq!(briefs[0].latest_price, 150.0);
     assert_eq!(briefs[0].ask_price, 150.1);
     assert_eq!(briefs[0].amount, 123456.78);
+    let overnight = briefs[0].overnight_trading.as_ref().unwrap();
+    assert_eq!(overnight.latest_price, Some(152.5));
+    assert_eq!(overnight.volume, Some(0));
+    assert_eq!(overnight.trading_status, Some(5));
+    assert_eq!(briefs[0].ask_price, 150.1);
 }
 
 #[tokio::test]
