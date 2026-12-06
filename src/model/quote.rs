@@ -48,6 +48,22 @@ pub struct OptionHourTrading {
     pub pre_close: Option<f64>,
 }
 
+/// 美股夜盘实时行情快照。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct OvernightTrading {
+    pub latest_price: Option<f64>,
+    pub pre_close: Option<f64>,
+    pub volume: Option<i64>,
+    pub amount: Option<f64>,
+    pub change: Option<f64>,
+    pub change_rate: Option<f64>,
+    pub amplitude: Option<f64>,
+    /// Wire field is `timestamp`; option hour trading uses `latestTimestamp`.
+    pub timestamp: Option<i64>,
+    pub trading_status: Option<i32>,
+}
+
 /// 实时快照（quote_real_time）
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +71,7 @@ pub struct Brief {
     pub cum_volume: Option<i64>,
     pub cum_amount: Option<f64>,
     pub hour_trading: Option<OptionHourTrading>,
+    pub overnight_trading: Option<OvernightTrading>,
 
     #[serde(default)]
     pub symbol: String,

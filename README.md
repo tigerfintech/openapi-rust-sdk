@@ -11,7 +11,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-tigeropen = "0.7.0"
+tigeropen = "0.8.0"
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -431,7 +431,7 @@ openapi-rust-sdk/
 
 ```toml
 [dependencies]
-tigeropen = "0.7.0"
+tigeropen = "0.8.0"
 tokio = { version = "1", features = ["full"] }
 ```
 

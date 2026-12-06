@@ -38,10 +38,11 @@ pub use quote::{
     KlineQuotaDetail, MarketScannerRequest, MarketScannerTag, MarketScannerTagGroup,
     MarketScannerTags, MarketState, OptionAnalysis, OptionBrief, OptionChain, OptionChainRow,
     OptionExpiration, OptionHourTrading, OptionKline, OptionLeg as OptionChainLeg, OptionSymbol,
-    OptionVolatilityPoint, QuoteOvernight, QuotePermission, ScannerDataRow, ScannerResult,
-    ScannerResultItem, ShortInterest, StockBroker, StockBrokerItem, StockDetail, StockFundamental,
-    StockIndustry, SymbolName, Timeline, TimelineBucket, TimelineItem, TradeRankItem, TradeTick,
-    TradeTickItem, TradingCalendarItem, WarrantBrief, WarrantFilterResult,
+    OptionVolatilityPoint, OvernightTrading, QuoteOvernight, QuotePermission, ScannerDataRow,
+    ScannerResult, ScannerResultItem, ShortInterest, StockBroker, StockBrokerItem, StockDetail,
+    StockFundamental, StockIndustry, SymbolName, Timeline, TimelineBucket, TimelineItem,
+    TradeRankItem, TradeTick, TradeTickItem, TradingCalendarItem, WarrantBrief,
+    WarrantFilterResult,
 };
 pub use trade::{
     AggregateAssets, AnalyticsAsset, Asset, AssetSegment, CurrencyAsset, EstimateTradableQuantity,

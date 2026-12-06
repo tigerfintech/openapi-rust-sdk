@@ -17,6 +17,8 @@ pub struct BriefRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub include_hour_trading: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_overnight: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sec_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
@@ -1204,15 +1206,27 @@ mod tests {
 
     #[test]
     fn test_brief_request_field_names() {
+        assert!(to_json(&BriefRequest::default())
+            .get("include_overnight")
+            .is_none());
         let req = BriefRequest {
             symbols: Some(vec!["AAPL".into()]),
             include_hour_trading: Some(true),
+            include_overnight: Some(false),
             sec_type: Some("STK".into()),
             lang: Some("en_US".into()),
         };
         let j = to_json(&req);
         assert_eq!(j["symbols"][0], "AAPL");
         assert_eq!(j["include_hour_trading"], true);
+        assert_eq!(j["include_overnight"], false);
+        assert_eq!(
+            to_json(&BriefRequest {
+                include_overnight: Some(true),
+                ..Default::default()
+            })["include_overnight"],
+            true
+        );
         assert_eq!(j["sec_type"], "STK");
         assert_eq!(j["lang"], "en_US");
     }

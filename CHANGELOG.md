@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-06
+
+### New
+
+- `get_real_time_quote` 支持通过可选 `include_overnight` 获取美股夜盘实时行情，结果新增可选的 `overnight_trading` 快照。
+
+### 兼容性变更
+
+- 使用结构体字面量构造 `BriefRequest` 或 `Brief` 时，需补充新字段；使用 `..Default::default()` 可保持原有默认行为。
+
 ## [0.7.1] - 2026-12-01
 
 ### New

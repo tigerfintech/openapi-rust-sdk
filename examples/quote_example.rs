@@ -142,6 +142,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match qc
         .get_real_time_quote(BriefRequest {
             symbols: Some(vec!["AAPL".to_string(), "TSLA".to_string()]),
+            include_overnight: Some(true),
             ..Default::default()
         })
         .await
