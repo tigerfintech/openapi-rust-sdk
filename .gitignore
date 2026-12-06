@@ -27,3 +27,6 @@ Cargo.lock
 
 # local memory / ephemeral data (not for version control)
 .data/
+
+# Claude Code 本地配置（skills 软连接等，不进版本库）
+.claude/

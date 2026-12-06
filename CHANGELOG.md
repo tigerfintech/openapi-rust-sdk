@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 使用结构体字面量构造 `BriefRequest` 或 `Brief` 时，需补充新字段；使用 `..Default::default()` 可保持原有默认行为。
 
+## [0.7.1] - 2026-12-01
+
+### New
+
+- `OrderTransactionsRequest` 新增 `since_date` / `to_date`（`yyyyMMdd`）日期过滤。
+
+### Deprecated
+
+- `OrderTransactionsRequest` 的 `start_date` / `end_date` 标记为废弃，后续版本将删除，请改用 `since_date` / `to_date`。
+
 ## [0.7.0] - 2026-11-26
 
 ### New
