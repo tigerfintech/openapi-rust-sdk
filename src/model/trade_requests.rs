@@ -86,6 +86,9 @@ pub struct OrdersRequest {
     /// 仅 active_orders 使用
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<i64>,
+    /// 是否为条件订单；None / Some(false) / Some(true) 分别编码。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_conditional_order: Option<bool>,
 }
 
 /// GetOrderRequest — 按订单 ID 查询单个订单。
@@ -673,6 +676,7 @@ mod tests {
             lang: Some("en_US".into()),
             page_token: Some("tok".into()),
             parent_id: Some(99),
+            is_conditional_order: None,
         };
         let j = to_json(&req);
         assert_eq!(j["account"], "DU123");

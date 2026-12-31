@@ -3,12 +3,15 @@
 //! Tests that use this module are gated by `TIGER_RUN_INTEG=true` so they do
 //! not run during normal `cargo test` (unit stage). Set the env var and supply
 //! credentials to run against the real gateway.
+//! Set `TIGER_CONDITIONAL_WRITE_API=true` to opt in to real conditional-order
+//! writes; the read-only preview does not require this extra flag.
 //!
 //! Credential resolution order (matches Java / Python / Go SDKs):
 //!   1. TIGEROPEN_TIGER_ID + TIGEROPEN_PRIVATE_KEY env vars (+ optionally TIGEROPEN_ACCOUNT)
 //!   2. TIGEROPEN_PROPS_PATH — path to a .properties file
 
 pub const ENV_RUN_INTEG: &str = "TIGER_RUN_INTEG";
+pub const ENV_CONDITIONAL_WRITE_API: &str = "TIGER_CONDITIONAL_WRITE_API";
 pub const ENV_TIGER_ID: &str = "TIGEROPEN_TIGER_ID";
 pub const ENV_PRIVATE_KEY: &str = "TIGEROPEN_PRIVATE_KEY";
 pub const ENV_ACCOUNT: &str = "TIGEROPEN_ACCOUNT";
@@ -35,6 +38,11 @@ pub fn diagnostic<Req: std::fmt::Debug, Resp: std::fmt::Debug>(req: &Req, resp: 
 /// Returns true when integration tests should run.
 pub fn is_integ_run() -> bool {
     std::env::var(ENV_RUN_INTEG).as_deref() == Ok("true")
+}
+
+/// Whether the conditional-order integration test may send real writes.
+pub fn is_conditional_write_enabled() -> bool {
+    std::env::var(ENV_CONDITIONAL_WRITE_API).as_deref() == Ok("true")
 }
 
 /// Build a ClientConfig from env vars or a properties file.

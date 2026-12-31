@@ -15,7 +15,9 @@ mod integ_support;
 mod tests {
     use super::integ_support;
     use tigeropen::error::TigerError;
-    use tigeropen::model::order::{AlgoParamsRequest, ContractLegRequest, OrderRequest};
+    use tigeropen::model::order::{
+        AlgoParamsRequest, ConditionRequest, ContractLegRequest, OrderRequest,
+    };
     use tigeropen::model::trade_requests::{
         AggregateAssetsRequest, AnalyticsAssetRequest, AssetsRequest, DerivativeContractsRequest,
         EstimateTradableQuantityRequest, ForexOrderRequest, FundDetailsRequest,
@@ -1258,6 +1260,109 @@ mod tests {
             ..us_stk()
         };
         preview_and_place(&tc, parent, "US STK OCA brackets").await;
+    }
+
+    /// 条件单创建、查询、改单与撤单。触发价设在高位，条件永不满足，订单不会成交。
+    #[tokio::test]
+    async fn test_matrix_us_stk_conditional_order() {
+        let Some(tc) = skip_if_disabled() else { return };
+        let ctx = "US STK conditional order";
+        let conditions = |value: &str| {
+            Some(vec![ConditionRequest {
+                id: Some(1),
+                condition_type: Some("PRICE".into()),
+                value: Some(value.into()),
+                operator: Some("GT".into()),
+                conjunction: Some("AND".into()),
+                ..Default::default()
+            }])
+        };
+        let order = OrderRequest {
+            action: Some("BUY".into()),
+            order_type: Some("LMT".into()),
+            total_quantity: Some(1),
+            limit_price: Some(SAFE_BUY_PRICE),
+            time_in_force: Some("DAY".into()),
+            conditions: conditions("999999.0000"),
+            trigger_count: Some(1),
+            ..us_stk()
+        };
+        if !preview_only(&tc, order.clone(), ctx).await {
+            return;
+        }
+        if !integ_support::is_conditional_write_enabled() {
+            eprintln!(
+                "[{ctx}] preview completed; writes require {}=true",
+                integ_support::ENV_CONDITIONAL_WRITE_API
+            );
+            return;
+        }
+        let placed = match with_rate_limit_retry(ctx, || tc.place_order(order.clone())).await {
+            Ok(Some(res)) => res,
+            Ok(None) => panic!("[{ctx}] place_order returned Ok(None)"),
+            Err(e) => match classify_failure(&e.to_string(), "US", ctx).await {
+                FailureClass::Skip => return,
+                FailureClass::Fail => panic!("[{ctx}] place_order failed: {e}"),
+            },
+        };
+        let id = if placed.id != 0 { placed.id } else { placed.order_id };
+        assert_ne!(id, 0, "[{ctx}] no order id in {placed:?}");
+        eprintln!("[{ctx}] placed order id={id}");
+        // The single-order method still calls order_no; reuse the supported
+        // order listing and select the exact ID without changing that API.
+        let trade_client = &tc;
+        let check_condition = |expected: f64| async move {
+            let stored = trade_client
+                .get_orders(OrdersRequest {
+                    symbol: Some("AAPL".into()),
+                    is_conditional_order: Some(true),
+                    is_brief: Some(false),
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e| format!("orders query failed: {e}"))?
+                .into_iter()
+                .find(|order| order.id == id)
+                .ok_or_else(|| format!("conditional order {id} not found"))?;
+            if stored.status == "Invalid"
+                || !stored.conditions.as_ref().is_some_and(|items| {
+                    items.len() == 1
+                        && items[0].id == Some(1)
+                        && items[0].value.as_deref().and_then(|v| v.parse::<f64>().ok())
+                            == Some(expected)
+                })
+            {
+                return Err(format!("expected trigger {expected} in group 1: {stored:?}"));
+            }
+            Ok(())
+        };
+        let result = async {
+            check_condition(999_999.0).await?;
+            let modification = OrderRequest {
+                action: Some("BUY".into()),
+                order_type: Some("LMT".into()),
+                total_quantity: Some(1),
+                limit_price: Some(SAFE_BUY_PRICE),
+                time_in_force: Some("DAY".into()),
+                conditions: conditions("888888.0000"),
+                ..us_stk()
+            };
+            let receipt = tc
+                .modify_order(id, modification)
+                .await
+                .map_err(|e| format!("modify_order failed: {e}"))?;
+            if receipt.is_none_or(|receipt| receipt.id != id) {
+                return Err("modify_order did not confirm the order ID".to_string());
+            }
+            check_condition(888_888.0).await
+        }
+        .await;
+        cancel_tolerant(&tc, id, ctx).await;
+        if let Err(message) = result {
+            if let FailureClass::Fail = classify_failure(&message, "US", ctx).await {
+                panic!("[{ctx}] {message}");
+            }
+        }
     }
 
     #[tokio::test]

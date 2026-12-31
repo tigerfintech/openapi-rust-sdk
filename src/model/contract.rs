@@ -39,6 +39,18 @@ pub struct Contract {
     /// 合约 ID
     #[serde(rename = "contractId", skip_serializing_if = "Option::is_none")]
     pub contract_id: Option<i64>,
+    /// None when the server omits the field or returns null.
+    #[serde(
+        rename = "conditionalOrderSupported",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub conditional_order_supported: Option<bool>,
+    /// Wire strings, including unknown order types; an empty array remains Some(vec![]).
+    #[serde(
+        rename = "availableConditionalOrderTypes",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub available_conditional_order_types: Option<Vec<String>>,
     /// 标的代码（如 AAPL）
     pub symbol: String,
     /// 证券类型（STK/OPT/FUT/WAR/CASH/FUND 等）
@@ -138,6 +150,8 @@ pub fn stock_contract(symbol: &str, currency: &str) -> Contract {
         tick_sizes: None,
         lot_size: None,
         order_capabilities: None,
+        conditional_order_supported: None,
+        available_conditional_order_types: None,
     }
 }
 
@@ -167,6 +181,8 @@ pub fn option_contract(identifier: &str) -> Contract {
         tick_sizes: None,
         lot_size: None,
         order_capabilities: None,
+        conditional_order_supported: None,
+        available_conditional_order_types: None,
     }
 }
 
@@ -202,6 +218,8 @@ pub fn option_contract_by_symbol(
         tick_sizes: None,
         lot_size: None,
         order_capabilities: None,
+        conditional_order_supported: None,
+        available_conditional_order_types: None,
     }
 }
 
@@ -231,6 +249,8 @@ pub fn future_contract(symbol: &str, currency: &str, expiry: &str) -> Contract {
         tick_sizes: None,
         lot_size: None,
         order_capabilities: None,
+        conditional_order_supported: None,
+        available_conditional_order_types: None,
     }
 }
 
@@ -260,6 +280,8 @@ pub fn cash_contract(symbol: &str) -> Contract {
         tick_sizes: None,
         lot_size: None,
         order_capabilities: None,
+        conditional_order_supported: None,
+        available_conditional_order_types: None,
     }
 }
 
@@ -289,6 +311,8 @@ pub fn fund_contract(symbol: &str, currency: &str) -> Contract {
         tick_sizes: None,
         lot_size: None,
         order_capabilities: None,
+        conditional_order_supported: None,
+        available_conditional_order_types: None,
     }
 }
 
@@ -324,8 +348,14 @@ pub fn warrant_contract(
         tick_sizes: None,
         lot_size: None,
         order_capabilities: None,
+        conditional_order_supported: None,
+        available_conditional_order_types: None,
     }
 }
+
+#[cfg(test)]
+#[path = "contract_conditional_fields_test.rs"]
+mod conditional_fields_tests;
 
 #[cfg(test)]
 mod tests {
@@ -431,6 +461,8 @@ mod tests {
             tick_sizes: None,
             lot_size: Some(1.0),
             order_capabilities: None,
+            conditional_order_supported: None,
+            available_conditional_order_types: None,
         };
         let json_value: serde_json::Value = serde_json::to_value(&contract).unwrap();
         let obj = json_value.as_object().unwrap();
@@ -624,6 +656,8 @@ mod tests {
                 tick_sizes: None,
                 lot_size: None,
                 order_capabilities: None,
+                conditional_order_supported: None,
+                available_conditional_order_types: None,
             },
         )
     }
