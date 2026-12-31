@@ -62,6 +62,10 @@ pub enum Currency {
 pub enum OrderType {
     #[serde(rename = "MKT")]
     Mkt,
+    #[serde(rename = "MOO")]
+    Moo,
+    #[serde(rename = "MOC")]
+    Moc,
     #[serde(rename = "LMT")]
     Lmt,
     #[serde(rename = "STP")]
@@ -411,6 +415,18 @@ mod tests {
     }
 
     // ========== OrderType 枚举测试 ==========
+
+    #[test]
+    fn test_market_on_open_close_order_types_roundtrip() {
+        for (order_type, wire) in [(OrderType::Moo, "MOO"), (OrderType::Moc, "MOC")] {
+            let value = serde_json::to_value(&order_type).unwrap();
+            assert_eq!(value, wire);
+            assert_eq!(
+                serde_json::from_value::<OrderType>(value).unwrap(),
+                order_type
+            );
+        }
+    }
 
     #[test]
     fn test_order_type_serialize() {

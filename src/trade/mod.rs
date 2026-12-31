@@ -305,6 +305,9 @@ impl TradeClient {
         let mut order = order;
         order.account = Some(self.account.clone());
         order.id = Some(id);
+        if order.secret_key.is_none() {
+            order.secret_key = self.secret_key.clone();
+        }
         self.call_optional("modify_order", order).await
     }
 

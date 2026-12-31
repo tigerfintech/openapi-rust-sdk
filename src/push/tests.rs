@@ -287,6 +287,45 @@ fn test_order_callback() {
 }
 
 #[test]
+fn test_moo_moc_order_type_callback() {
+    let client = PushClient::new(test_config(), None);
+    let count = Arc::new(AtomicI32::new(0));
+    let count_clone = count.clone();
+    client.set_callbacks(Callbacks {
+        on_order: Some(Arc::new(move |data: pb::OrderStatusData| {
+            let order_type: crate::model::enums::OrderType =
+                serde_json::from_value(serde_json::json!(data.order_type)).unwrap();
+            assert!(matches!(
+                order_type,
+                crate::model::enums::OrderType::Moo | crate::model::enums::OrderType::Moc
+            ));
+            assert_eq!(data.symbol, "AAPL");
+            assert_eq!(data.status, "Submitted");
+            count_clone.fetch_add(1, Ordering::SeqCst);
+        })),
+        ..Default::default()
+    });
+    for order_type in ["MOO", "MOC"] {
+        let response = pb::Response {
+            command: Command::Message as i32,
+            body: Some(pb::PushData {
+                data_type: DataType::OrderStatus as i32,
+                body: Some(pb::push_data::Body::OrderStatusData(pb::OrderStatusData {
+                    account: "acc".into(),
+                    symbol: "AAPL".into(),
+                    status: "Submitted".into(),
+                    order_type: order_type.into(),
+                    ..Default::default()
+                })),
+            }),
+            ..Default::default()
+        };
+        client.handle_message(&encode_response(&response));
+    }
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+}
+
+#[test]
 fn test_asset_callback() {
     let client = PushClient::new(test_config(), None);
     let count = Arc::new(AtomicI32::new(0));

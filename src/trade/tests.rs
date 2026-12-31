@@ -12,7 +12,10 @@ use rsa::RsaPrivateKey;
 
 use crate::client::http_client::HttpClient;
 use crate::config::client_config::ClientConfig;
-use crate::model::order::limit_order;
+use crate::model::{
+    limit_order, moc_order, moo_order, ConditionContractInfo,
+    ConditionRequest, OrderCondition,
+};
 use crate::model::trade_requests::{
     AssetsRequest, OrderTransactionsRequest, OrdersRequest, PositionsRequest,
 };
@@ -81,6 +84,363 @@ fn biz_of(req: &wiremock::Request) -> serde_json::Value {
     let v: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
     let s = v["biz_content"].as_str().unwrap();
     serde_json::from_str(s).unwrap()
+}
+
+fn conditional_order_fixture() -> serde_json::Value {
+    serde_json::json!({
+        "id":12345,"orderId":100,"symbol":"AAPL","secType":"STK",
+        "orderType":"MOC","status":"FutureStatus","tradingSessionType":"RTH",
+        "conditions":[
+            {"id":1,"type":"PRICE","value":"100.0000","operator":"GE","conjunction":"AND",
+             "contractId":9007199254740993_i64,"tradingSessionType":"OVERNIGHT",
+             "contractInfo":{"secType":"OPT","symbol":"SPY","expiry":"20261218",
+                 "strike":"100.0000","market":"US","right":"CALL",
+                 "contractMajorDescription":"标普期权","contractExtraDescription":""}},
+            {"id":2,"type":"ASK_PRICE","value":"100.0000","operator":"LT","conjunction":"OR",
+             "contractId":4294967296_i64,"tradingSessionType":"RTH",
+             "contractInfo":{"secType":"STK","symbol":"QQQ","expiry":"","strike":"",
+                 "market":"US","right":"","contractMajorDescription":"纳指","contractExtraDescription":"触发标的"}},
+            {"id":2,"type":"BID_PRICE","value":"100.0000","operator":"NE",
+             "contractId":4294967297_i64,"tradingSessionType":"FULL","contractInfo":null}
+        ]
+    })
+}
+
+fn assert_conditional_order(order: &Order) {
+    assert_eq!(order.symbol, "AAPL");
+    assert_eq!(order.order_type, "MOC");
+    assert_eq!(order.status, "FutureStatus");
+    assert_eq!(order.trading_session_type, "RTH");
+    let conditions = order.conditions.as_ref().unwrap();
+    assert_eq!(conditions.len(), 3);
+    assert_eq!(
+        conditions.iter().map(|c| c.id.unwrap()).collect::<Vec<_>>(),
+        vec![1, 2, 2]
+    );
+    assert_eq!(
+        conditions[0].contract_info,
+        Some(ConditionContractInfo {
+            sec_type: Some("OPT".into()),
+            symbol: Some("SPY".into()),
+            expiry: Some("20261218".into()),
+            strike: Some("100.0000".into()),
+            market: Some("US".into()),
+            right: Some("CALL".into()),
+            contract_major_description: Some("标普期权".into()),
+            contract_extra_description: Some("".into()),
+        })
+    );
+    assert_eq!(
+        conditions[1].contract_info,
+        Some(ConditionContractInfo {
+            sec_type: Some("STK".into()),
+            symbol: Some("QQQ".into()),
+            expiry: Some("".into()),
+            strike: Some("".into()),
+            market: Some("US".into()),
+            right: Some("".into()),
+            contract_major_description: Some("纳指".into()),
+            contract_extra_description: Some("触发标的".into()),
+        })
+    );
+    assert_eq!(conditions[2].contract_info, None);
+    for (i, wire) in conditional_order_fixture()["conditions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(
+            conditions[i],
+            serde_json::from_value::<OrderCondition>(wire.clone()).unwrap()
+        );
+        assert_eq!(conditions[i].value.as_deref(), Some("100.0000"));
+        assert_eq!(conditions[i].contract_id, wire["contractId"].as_i64());
+        assert_eq!(
+            conditions[i].trading_session_type.as_deref(),
+            wire["tradingSessionType"].as_str()
+        );
+    }
+}
+
+fn conditional_request() -> OrderRequest {
+    OrderRequest {
+        conditions: Some(
+            serde_json::from_value::<Order>(conditional_order_fixture())
+                .unwrap()
+                .conditions
+                .unwrap()
+                .iter()
+                .map(ConditionRequest::from)
+                .collect(),
+        ),
+        trigger_count: Some(3),
+        ..moo_order("test_account", "AAPL", "STK", "BUY", 10)
+    }
+}
+
+fn assert_condition_request(biz: &serde_json::Value) {
+    assert_eq!(
+        biz["conditions"],
+        serde_json::json!([
+            {"id":1,"type":"PRICE","value":"100.0000","operator":"GE","conjunction":"AND",
+             "contract_id":9007199254740993_i64,"trading_session_type":"OVERNIGHT"},
+            {"id":2,"type":"ASK_PRICE","value":"100.0000","operator":"LT","conjunction":"OR",
+             "contract_id":4294967296_i64,"trading_session_type":"RTH"},
+            {"id":2,"type":"BID_PRICE","value":"100.0000","operator":"NE",
+             "contract_id":4294967297_i64,"trading_session_type":"FULL"}
+        ])
+    );
+    assert!(biz.get("triggerCount").is_none());
+    assert!(biz.get("contractInfo").is_none());
+}
+
+#[tokio::test]
+async fn test_moo_moc_place_preview_wire_same_explicit_count() {
+    let server = mock_success_server(r#"{"id":12345,"isPass":true}"#).await;
+    let tc = TradeClient::new(HttpClient::new(test_config(&server.uri())), "test_account");
+    for (order, order_type) in [
+        (
+            moo_order("test_account", "AAPL", "STK", "BUY", 10),
+            "MOO",
+        ),
+        (
+            moc_order("test_account", "AAPL", "STK", "BUY", 10),
+            "MOC",
+        ),
+    ] {
+        for trigger_count in [None, Some(3)] {
+            let req = OrderRequest {
+                conditions: conditional_request().conditions,
+                trigger_count,
+                total_quantity_scale: Some(2),
+                ..order.clone()
+            };
+            assert_eq!(
+                tc.place_order(req.clone()).await.unwrap().unwrap().id,
+                12345
+            );
+            assert!(
+                tc.preview_order(req)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .is_pass
+            );
+            let received = server.received_requests().await.unwrap();
+            let place = biz_of(&received[received.len() - 2]);
+            let preview = biz_of(&received[received.len() - 1]);
+            assert_eq!(preview, place);
+            assert_eq!(place["order_type"], order_type);
+            match trigger_count {
+                Some(count) => assert_eq!(place["trigger_count"], count),
+                None => assert!(place.get("trigger_count").is_none()),
+            }
+            assert_eq!(place["time_in_force"], "DAY");
+            assert_eq!(place["trading_session_type"], "RTH");
+            assert_eq!(place["outside_rth"], false);
+            assert_eq!(place["total_quantity_scale"], 2);
+            assert_condition_request(&place);
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_moo_moc_place_preview_wire_preserves_explicit_overrides() {
+    let server = mock_success_server(r#"{"id":12345,"isPass":true}"#).await;
+    let tc = TradeClient::new(HttpClient::new(test_config(&server.uri())), "test_account");
+    for mut order in [
+        moo_order("test_account", "AAPL", "STK", "BUY", 10),
+        moc_order("test_account", "AAPL", "STK", "BUY", 10),
+    ] {
+        order.time_in_force = Some("GTC".into());
+        order.trading_session_type = Some("OVERNIGHT".into());
+        order.outside_rth = Some(true);
+        tc.place_order(order.clone()).await.unwrap();
+        tc.preview_order(order).await.unwrap();
+        let received = server.received_requests().await.unwrap();
+        for req in &received[received.len() - 2..] {
+            let biz = biz_of(req);
+            assert_eq!(biz["time_in_force"], "GTC");
+            assert_eq!(biz["trading_session_type"], "OVERNIGHT");
+            assert_eq!(biz["outside_rth"], true);
+            assert!(biz.get("conditions").is_none());
+            assert!(biz.get("trigger_count").is_none());
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_modify_conditions_and_id_receipt() {
+    let server = mock_success_server(r#"{"id":12345}"#).await;
+    let tc = TradeClient::with_secret_key(
+        HttpClient::new(test_config(&server.uri())),
+        "test_account",
+        "mock_client_secret",
+    );
+    let modification = OrderRequest {
+        conditions: conditional_request().conditions,
+        ..Default::default()
+    };
+
+    let receipt = tc.modify_order(12345, modification).await.unwrap().unwrap();
+    assert_eq!(receipt.id, 12345);
+    let received = server.received_requests().await.unwrap();
+    let req = &received[0];
+    let envelope: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
+    assert_eq!(envelope["method"], "modify_order");
+    let biz = biz_of(req);
+    assert_eq!(biz["id"], 12345);
+    assert!(biz.get("trigger_count").is_none());
+    assert_condition_request(&biz);
+}
+
+#[tokio::test]
+async fn test_conditional_order_omissions_empty_list_and_default_preview() {
+    let server = mock_success_server(r#"{"id":12345,"isPass":true}"#).await;
+    let tc = TradeClient::new(HttpClient::new(test_config(&server.uri())), "test_account");
+    let old = limit_order("test_account", "AAPL", "STK", "BUY", 1, 1.0);
+    tc.place_order(old.clone()).await.unwrap();
+    tc.preview_order(old.clone()).await.unwrap();
+    tc.modify_order(12345, old).await.unwrap();
+    let empty = OrderRequest {
+        conditions: Some(vec![]),
+        ..OrderRequest::default()
+    };
+    tc.modify_order(12345, empty).await.unwrap();
+    tc.preview_order(conditional_request()).await.unwrap();
+    let received = server.received_requests().await.unwrap();
+    for req in &received[..3] {
+        let biz = biz_of(req);
+        assert!(biz.get("conditions").is_none());
+        assert!(biz.get("trigger_count").is_none());
+        assert_eq!(biz["order_type"], "LMT");
+    }
+    assert_eq!(biz_of(&received[3])["conditions"], serde_json::json!([]));
+    assert_eq!(biz_of(&received[4])["trigger_count"], 3);
+    assert_condition_request(&biz_of(&received[4]));
+}
+
+#[tokio::test]
+async fn test_order_query_conditional_filter_wire_three_states_all_lists() {
+    let fixture = conditional_order_fixture();
+    let server = mock_success_server(&serde_json::json!({"items":[fixture]}).to_string()).await;
+    let tc = TradeClient::new(HttpClient::new(test_config(&server.uri())), "test_account");
+    for filter in [None, Some(false), Some(true)] {
+        for method_name in [
+            "orders",
+            "active_orders",
+            "inactive_orders",
+            "filled_orders",
+        ] {
+            let req = OrdersRequest {
+                is_conditional_order: filter,
+                ..OrdersRequest::default()
+            };
+            let orders = match method_name {
+                "orders" => tc.get_orders(req).await,
+                "active_orders" => tc.get_active_orders(req).await,
+                "inactive_orders" => tc.get_inactive_orders(req).await,
+                _ => tc.get_filled_orders(req).await,
+            }
+            .unwrap();
+            assert_eq!(orders.len(), 1);
+            assert_conditional_order(&orders[0]);
+            let received = server.received_requests().await.unwrap();
+            let request = received.last().unwrap();
+            let envelope: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+            assert_eq!(envelope["method"], method_name);
+            let biz = biz_of(request);
+            assert_eq!(biz["account"], "test_account");
+            assert_eq!(
+                biz.get("is_conditional_order")
+                    .and_then(serde_json::Value::as_bool),
+                filter
+            );
+            if filter.is_none() {
+                assert!(biz.get("is_conditional_order").is_none());
+            }
+            assert!(biz.get("conditions").is_none());
+            assert!(biz.get("order_status_type").is_none());
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_place_and_single_order_conditions_contract_info() {
+    let fixture = conditional_order_fixture();
+    let server = mock_success_server(
+        &serde_json::json!({"id":12345,"order_id":100,"orders":[fixture]}).to_string(),
+    )
+    .await;
+    let tc = TradeClient::new(HttpClient::new(test_config(&server.uri())), "test_account");
+    let placed = tc
+        .place_order(conditional_request())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(placed.id, 12345);
+    assert_eq!(placed.order_id, 100);
+    assert_eq!(placed.orders.len(), 1);
+    assert_conditional_order(&placed.orders[0]);
+    let server = mock_success_server(&fixture.to_string()).await;
+    let tc = TradeClient::new(HttpClient::new(test_config(&server.uri())), "test_account");
+    let order = tc
+        .get_order(GetOrderRequest {
+            id: Some(12345),
+            ..GetOrderRequest::default()
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    assert_conditional_order(&order);
+    let received = server.received_requests().await.unwrap();
+    assert_eq!(biz_of(&received[0])["id"], 12345);
+}
+
+#[tokio::test]
+async fn test_condition_types_operators_sessions_wire_preserves_values() {
+    let server = mock_success_server(r#"{"id":12345}"#).await;
+    let tc = TradeClient::new(HttpClient::new(test_config(&server.uri())), "test_account");
+    let mut conditions = Vec::new();
+    for condition_type in ["PRICE", "ASK_PRICE", "BID_PRICE"] {
+        for operator in ["EQ", "NE", "GT", "LT", "GE", "LE"] {
+            for session in [
+                "PRE_RTH_POST",
+                "OVERNIGHT",
+                "RTH",
+                "FULL",
+                "HK_AUC",
+                "HK_CTS",
+                "HK_AUC_CTS",
+            ] {
+                conditions.push(ConditionRequest {
+                    id: Some(2),
+                    condition_type: Some(condition_type.into()),
+                    value: Some("100.0000".into()),
+                    operator: Some(operator.into()),
+                    conjunction: Some("AND".into()),
+                    contract_id: Some(9007199254740993),
+                    trading_session_type: Some(session.into()),
+                });
+            }
+        }
+    }
+    let expected = serde_json::to_value(&conditions).unwrap();
+    let req = OrderRequest {
+        conditions: Some(conditions),
+        ..conditional_request()
+    };
+    tc.place_order(req).await.unwrap();
+    let received = server.received_requests().await.unwrap();
+    let biz = biz_of(&received[0]);
+    assert_eq!(biz["conditions"], expected);
+    assert_eq!(expected.as_array().unwrap().len(), 126);
+    for condition in biz["conditions"].as_array().unwrap() {
+        assert_eq!(condition.as_object().unwrap().len(), 7);
+        assert_eq!(condition["value"], "100.0000");
+        assert_eq!(condition["contract_id"].as_i64(), Some(9007199254740993));
+    }
 }
 
 #[tokio::test]

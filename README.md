@@ -11,7 +11,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-tigeropen = "0.8.0"
+tigeropen = "0.9.0"
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -406,6 +406,18 @@ openapi-rust-sdk/
 └── tests/         # Tests
 ```
 
+### Conditional orders and MOO/MOC
+
+Set `OrderRequest::conditions` and the condition group IDs explicitly. Set `trigger_count` on creation
+and its preview when needed; do not copy it to modification requests. OCA and attached-order helpers
+do not generate conditions for legs; configure conditions on the applicable OCA member explicitly.
+`moo_order` and `moc_order` default to DAY, RTH, and `outside_rth=Some(false)`, so their requests
+include `outside_rth=false`. US STK supports MOO/MOC; FCN supports MOC only. Availability is
+session-dependent and excludes paper trading.
+
+The existing integration suite has one ordinary conditional BUY limit-order round trip.
+The test uses the order list to verify the condition before and after modification.
+
 ## API Reference
 
 - [Tiger OpenAPI Documentation](https://docs-en.itigerup.com/docs/)
@@ -431,7 +443,7 @@ openapi-rust-sdk/
 
 ```toml
 [dependencies]
-tigeropen = "0.8.0"
+tigeropen = "0.9.0"
 tokio = { version = "1", features = ["full"] }
 ```
 

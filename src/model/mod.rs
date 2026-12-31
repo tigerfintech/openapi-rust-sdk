@@ -21,8 +21,9 @@ pub use contract::{
 };
 pub use news::{NewsItem, NewsPage};
 pub use order::{
-    algo_order, auction_limit_order, auction_market_order, limit_order, market_order,
-    new_order_leg, stop_limit_order, stop_order, trail_order, AlgoParams, AlgoParamsRequest, Order,
+    algo_order, auction_limit_order, auction_market_order, limit_order, moc_order,
+    moo_order, market_order, new_order_leg, stop_limit_order, stop_order, trail_order,
+    AlgoParams, AlgoParamsRequest, ConditionContractInfo, ConditionRequest, Order, OrderCondition,
     OrderLeg, OrderLegRequest, OrderRequest,
 };
 pub use position::Position;

@@ -8,6 +8,36 @@ use serde_json::Value;
 
 // ========== 响应模型（查询类接口返回） ==========
 
+/// 条件触发合约信息。所有字段保留服务端原始字符串。
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConditionContractInfo {
+    pub sec_type: Option<String>,
+    pub symbol: Option<String>,
+    pub expiry: Option<String>,
+    pub strike: Option<String>,
+    pub market: Option<String>,
+    pub right: Option<String>,
+    pub contract_major_description: Option<String>,
+    pub contract_extra_description: Option<String>,
+}
+
+/// 当前订单条件，使用 HTTP 响应的 camelCase 字段名。
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderCondition {
+    /// 分组 ID，与触发合约 ID 分开。
+    pub id: Option<i32>,
+    #[serde(rename = "type")]
+    pub condition_type: Option<String>,
+    pub value: Option<String>,
+    pub operator: Option<String>,
+    pub conjunction: Option<String>,
+    pub contract_id: Option<i64>,
+    pub trading_session_type: Option<String>,
+    pub contract_info: Option<ConditionContractInfo>,
+}
+
 /// 附加订单（止盈/止损）- 响应模型
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -144,6 +174,12 @@ pub struct Order {
     pub order_discount: f64,
     #[serde(default)]
     pub trading_session_type: String,
+    /// 当前条件列表；缺失/null 保持为空。
+    #[serde(default)]
+    pub conditions: Option<Vec<OrderCondition>>,
+    /// 触发次数，可选，由交易系统返回。
+    #[serde(default)]
+    pub trigger_count: Option<i32>,
     #[serde(default)]
     pub latest_price: f64,
     /// 冰山单：展示数量
@@ -196,6 +232,46 @@ fn deserialize_order_status<'de, D: Deserializer<'de>>(d: D) -> Result<String, D
 }
 
 // ========== 请求模型（下单/改单/预览） ==========
+
+/// 条件订单请求项，仅编码七个请求字段。
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct ConditionRequest {
+    /// 调用者指定的分组 ID，不按列表索引重编号。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<i32>,
+    /// PRICE / ASK_PRICE / BID_PRICE。
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub condition_type: Option<String>,
+    /// 保留字符串精度，例如 "100.0000"。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// EQ / NE / GT / LT / GE / LE。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conjunction: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contract_id: Option<i64>,
+    /// PRE_RTH_POST / OVERNIGHT / RTH / FULL / HK_AUC / HK_CTS / HK_AUC_CTS。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trading_session_type: Option<String>,
+}
+
+/// 显式复用查询条件进行改单时，只复制请求字段。
+impl From<&OrderCondition> for ConditionRequest {
+    fn from(condition: &OrderCondition) -> Self {
+        Self {
+            id: condition.id,
+            condition_type: condition.condition_type.clone(),
+            value: condition.value.clone(),
+            operator: condition.operator.clone(),
+            conjunction: condition.conjunction.clone(),
+            contract_id: condition.contract_id,
+            trading_session_type: condition.trading_session_type.clone(),
+        }
+    }
+}
 
 /// 附加订单（止盈/止损）- 请求模型
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
@@ -454,6 +530,12 @@ pub struct OrderRequest {
     /// 现金金额（按金额下单用）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cash_amount: Option<f64>,
+    /// 显式传入的条件列表；None 不发送，Some(vec![]) 保留空列表。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conditions: Option<Vec<ConditionRequest>>,
+    /// 调用方显式触发次数，按原值传递；未提供时不发送。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trigger_count: Option<i32>,
 }
 
 // ========== 订单请求构造工具函数 ==========
@@ -475,6 +557,38 @@ pub fn market_order(
         total_quantity: Some(quantity),
         time_in_force: Some("DAY".to_string()),
         ..OrderRequest::default()
+    }
+}
+
+/// 构造开盘市价单，默认 DAY / RTH，调用后可显式覆盖。
+pub fn moo_order(
+    account: &str,
+    symbol: &str,
+    sec_type: &str,
+    action: &str,
+    quantity: i64,
+) -> OrderRequest {
+    OrderRequest {
+        order_type: Some("MOO".to_string()),
+        outside_rth: Some(false),
+        trading_session_type: Some("RTH".to_string()),
+        ..market_order(account, symbol, sec_type, action, quantity)
+    }
+}
+
+/// 构造收盘市价单，默认 DAY / RTH，调用后可显式覆盖。
+pub fn moc_order(
+    account: &str,
+    symbol: &str,
+    sec_type: &str,
+    action: &str,
+    quantity: i64,
+) -> OrderRequest {
+    OrderRequest {
+        order_type: Some("MOC".to_string()),
+        outside_rth: Some(false),
+        trading_session_type: Some("RTH".to_string()),
+        ..market_order(account, symbol, sec_type, action, quantity)
     }
 }
 
@@ -851,6 +965,108 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_market_on_open_close_helpers_defaults() {
+        for (order, order_type) in [
+            (
+                moo_order("ACC", "AAPL", "STK", "BUY", 100),
+                "MOO",
+            ),
+            (
+                moc_order("ACC", "AAPL", "STK", "BUY", 100),
+                "MOC",
+            ),
+        ] {
+            let mut expected = market_order("ACC", "AAPL", "STK", "BUY", 100);
+            expected.order_type = Some(order_type.to_string());
+            expected.trading_session_type = Some("RTH".to_string());
+            expected.outside_rth = Some(false);
+            assert_eq!(order, expected);
+            let wire = serde_json::to_value(order).unwrap();
+            assert_eq!(wire["order_type"], order_type);
+            assert_eq!(wire["time_in_force"], "DAY");
+            assert_eq!(wire["trading_session_type"], "RTH");
+            assert_eq!(wire["outside_rth"], false);
+            assert!(wire.get("trigger_count").is_none());
+        }
+    }
+
+    #[test]
+    fn test_conditional_order_nullable_response_fields() {
+        for conditions in [
+            None,
+            Some(serde_json::Value::Null),
+            Some(serde_json::json!([])),
+        ] {
+            let mut wire = serde_json::json!({"orderType":"MOO", "status":"FutureStatus"});
+            if let Some(conditions) = conditions {
+                wire["conditions"] = conditions;
+            }
+            let order: Order = serde_json::from_value(wire).unwrap();
+            assert_eq!(order.order_type, "MOO");
+            assert_eq!(order.status, "FutureStatus");
+            assert!(order.conditions.as_ref().map_or(true, Vec::is_empty));
+        }
+        for info in [
+            None,
+            Some(serde_json::Value::Null),
+            Some(serde_json::json!({})),
+            Some(serde_json::json!({"symbol":null,"strike":null,"expiry":"","market":"US"})),
+        ] {
+            let mut wire = serde_json::json!({"id":2, "type":"PRICE"});
+            if let Some(info) = info {
+                wire["contractInfo"] = info;
+            }
+            let condition: OrderCondition = serde_json::from_value(wire.clone()).unwrap();
+            match wire.get("contractInfo") {
+                Some(info) if info.is_object() => {
+                    let parsed = condition.contract_info.unwrap();
+                    assert_eq!(parsed.symbol, None);
+                    assert_eq!(parsed.strike, None);
+                    assert_eq!(parsed.expiry.as_deref(), info["expiry"].as_str());
+                    assert_eq!(parsed.market.as_deref(), info["market"].as_str());
+                    assert_eq!(parsed.sec_type, None);
+                    assert_eq!(parsed.right, None);
+                    assert_eq!(parsed.contract_major_description, None);
+                    assert_eq!(parsed.contract_extra_description, None);
+                }
+                _ => assert_eq!(condition.contract_info, None),
+            }
+        }
+    }
+
+    #[test]
+    fn test_order_response_trigger_count_optional() {
+        let order: Order =
+            serde_json::from_str(r#"{"orderType":"MOO","triggerCount":2}"#).unwrap();
+        assert_eq!(order.trigger_count, Some(2));
+
+        let order: Order = serde_json::from_str(r#"{"orderType":"MOO"}"#).unwrap();
+        assert_eq!(order.trigger_count, None);
+    }
+
+    #[test]
+    fn test_explicit_condition_conversion_only_encodes_request_fields() {
+        let response: OrderCondition = serde_json::from_value(serde_json::json!({
+            "id":2,"type":"BID_PRICE","value":"100.0000","operator":"GE",
+            "contractId":9007199254740993_i64,"tradingSessionType":"OVERNIGHT",
+            "contractInfo":{"symbol":"SPY","strike":"100.0000"}
+        }))
+        .unwrap();
+        let request = ConditionRequest::from(&response);
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({
+                "id":2,"type":"BID_PRICE","value":"100.0000","operator":"GE",
+                "contract_id":9007199254740993_i64,"trading_session_type":"OVERNIGHT"
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(ConditionRequest::default()).unwrap(),
+            serde_json::json!({})
+        );
+    }
+
+    #[test]
     fn test_order_status_integer_deserialization() {
         // 服务端偶尔返回整数状态码
         let json = r#"{"status": 6}"#;
@@ -951,6 +1167,11 @@ mod tests {
         let o = market_order("ACC", "AAPL", "STK", "BUY", 100);
         assert_eq!(o.total_quantity, Some(100));
         assert_eq!(o.order_type, Some("MKT".to_string()));
+        assert_eq!(o.trading_session_type, None);
+        assert_eq!(o.outside_rth, None);
+        let wire = serde_json::to_value(o).unwrap();
+        assert!(wire.get("trading_session_type").is_none());
+        assert!(wire.get("outside_rth").is_none());
     }
 
     #[test]
@@ -1279,6 +1500,38 @@ mod tests {
         assert_eq!(o.order_type, Some("OCA".to_string()));
         assert!(o.oca_orders.is_some());
         assert_eq!(o.oca_orders.as_ref().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn test_oca_member_conditions_are_independent() {
+        let mut member = market_order("ACC", "AAPL", "STK", "BUY", 100);
+        member.conditions = Some(vec![ConditionRequest {
+            id: Some(1),
+            condition_type: Some("PRICE".to_string()),
+            value: Some("999999.0000".to_string()),
+            operator: Some("GT".to_string()),
+            ..Default::default()
+        }]);
+        member.trigger_count = Some(1);
+
+        let mut outer = oca_order("ACC", "AAPL", "STK", "BUY", 100, vec![Box::new(member)]);
+        let wire = serde_json::to_value(&outer).unwrap();
+        assert_eq!(
+            wire["oca_orders"][0]["conditions"],
+            serde_json::json!([{
+                "id": 1,
+                "type": "PRICE",
+                "value": "999999.0000",
+                "operator": "GT"
+            }])
+        );
+        assert_eq!(wire["oca_orders"][0]["trigger_count"], 1);
+        assert!(wire.get("conditions").is_none());
+
+        outer.oca_orders.as_mut().unwrap().push(Box::new(OrderRequest::default()));
+        let wire = serde_json::to_value(&outer).unwrap();
+        assert!(wire["oca_orders"][1].get("conditions").is_none());
+        assert!(wire["oca_orders"][1].get("trigger_count").is_none());
     }
 
     #[test]

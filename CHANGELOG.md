@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-31
+
+### New
+
+- 支持条件订单的创建、预览和改单。触发次数可在创建和创建预览时显式指定，改单不支持修改触发次数。
+- 订单查询返回条件详情，订单列表支持按是否为条件单筛选，合约查询可查看条件单支持情况。
+- 新增开盘市价单 `moo_order` 和收盘市价单 `moc_order`，支持下单和预览，默认 DAY、RTH、outside_rth=false。美股 STK 支持 MOO/MOC，FCN 仅支持 MOC；受交易时段限制，模拟盘不支持。
+
+### 兼容性变更
+
+- 使用结构体字面量构造订单或查询请求时，需补充新增字段；在支持 `Default` 的请求类型中可使用 `..Default::default()` 保持原有默认行为。
+
 ## [0.8.0] - 2026-12-06
 
 ### New
